@@ -1,362 +1,480 @@
-<html>
-<body>
-<!--StartFragment--><!-- obsidian --><h2 data-heading="1. Prediction Task">1. Prediction Task</h2>
-<p><strong>Сущность:</strong> одна поездка (<code>trip</code>).</p>
-<p><strong>Тип ML-задачи:</strong> regression.</p>
-<p><strong>Что предсказываем:</strong> длительность поездки от момента посадки пассажира до высадки.</p>
-<p>В качестве target можно использовать:</p>
-<p><code>trip_time</code> — TLC уже содержит длительность пассажирской поездки в секундах,</p>
-<p>либо вычислять:</p>
-<p><code>dropoff_datetime - pickup_datetime</code>.</p>
-<p>Я бы на этапе EDA проверил их согласованность, а основным target затем оставил один из вариантов. В HVFHV присутствуют и <code>request_datetime</code>, и pickup/dropoff timestamps, и <code>trip_time</code>. <a href="https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf" class="external-link" target="_blank" rel="noopener nofollow" aria-label="https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf" data-tooltip-position="top">Правительство Нью-Йорка</a></p>
-<p><strong>Выход модели:</strong></p>
-<p><code>predicted_trip_duration</code>, например в секундах.</p>
-<p>Prediction выполняется <strong>в момент запроса поездки (<code>request_datetime</code>)</strong>, когда уже известны предполагаемые pickup и destination.</p>
-<p>Важно: мы не решаем <code>Pickup ETA</code>. Если приложение хочет показать время прибытия пассажира в destination, система должна объединить два прогноза:</p>
-<p><code>expected pickup time + predicted trip duration → expected dropoff time</code>.</p>
-<hr>
-<h1 data-heading="2. Value Proposition">2. Value Proposition</h1>
-<p>Непосредственный <strong>consumer ML-сервиса</strong> — <code>Dispatch / Matching Service</code>.</p>
-<p>Это не основной beneficiary, а техническая система, которая использует prediction.</p>
+# Taxi Trip Duration Prediction — Mission Canvas
 
-Beneficiary | Ценность
--- | --
-Бизнес | Меньше простой автомобилей, выше utilization автопарка, потенциально больше выполненных поездок
-Водитель | Меньше времени между поездками
-Пассажир | Более достоверное ожидаемое время поездки и потенциально меньше ожидание следующего назначенного автомобиля
-Dispatch system | Более точная информация о будущем времени освобождения водителя
+## 1. Prediction Task
 
+**Entity:** trip.
 
-<p><code>Количество заказов</code> само по себе лучше не использовать как главную business metric: оно сильно зависит от общего спроса. Более полезна нормализация вроде:</p>
-<p><code>completed trips / active driver-hour</code>.</p>
-<p>Kafka в текущий MVP я бы <strong>не включал обязательным компонентом</strong>. Для synchronous inference она не нужна.</p>
-<p>Если позже Kafka появится для event collection, feature processing или monitoring, тогда добавим:</p>
-<p><code>consumer lag</code>, throughput, failed messages и т. д.</p><!--EndFragment-->
-</body>
-</html>## 1. Prediction Task
+**ML task:** regression.
 
-**Сущность:** одна поездка (`trip`).
+**Target:** длительность поездки от момента посадки пассажира до высадки.
 
-**Тип ML-задачи:** regression.
+Целевую переменную можно рассчитывать как:
 
-**Что предсказываем:** длительность поездки от момента посадки пассажира до высадки.
+```text
+trip_duration = dropoff_datetime - pickup_datetime
+```
 
-В качестве target можно использовать:
+или использовать поле `trip_time` после проверки согласованности с рассчитанной длительностью.
 
-`trip_time` — TLC уже содержит длительность пассажирской поездки в секундах,
+**Prediction output:**
 
-либо вычислять:
+```text
+predicted_trip_duration
+```
 
-`dropoff_datetime - pickup_datetime`.
-
-Я бы на этапе EDA проверил их согласованность, а основным target затем оставил один из вариантов. В HVFHV присутствуют и `request_datetime`, и pickup/dropoff timestamps, и `trip_time`. [[Правительство Нью-Йорка](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)
-
-**Выход модели:**
-
-`predicted_trip_duration`, например в секундах.
-
-Prediction выполняется **в момент запроса поездки (`request_datetime`)**, когда уже известны предполагаемые pickup и destination.
-
-Важно: мы не решаем `Pickup ETA`. Если приложение хочет показать время прибытия пассажира в destination, система должна объединить два прогноза:
-
-`expected pickup time + predicted trip duration → expected dropoff time`.
+Прогноз выполняется в момент запроса поездки, когда известны предполагаемые зоны посадки и назначения.
 
 ---
 
-# 2. Value Proposition
+## 2. Value Proposition
 
-Непосредственный **consumer ML-сервиса** — `Dispatch / Matching Service`.
+### Business goal
 
-Это не основной beneficiary, а техническая система, которая использует prediction.
+Снизить время простоя автомобилей между поездками и повысить эффективность использования автопарка за счёт более точного прогнозирования длительности поездки.
 
-|Beneficiary|Ценность|
+### Prediction consumer
+
+Основной технический consumer:
+
+```text
+Dispatch / Matching Service
+```
+
+### Beneficiaries
+
+| Beneficiary | Value |
 |---|---|
-|Бизнес|Меньше простой автомобилей, выше utilization автопарка, потенциально больше выполненных поездок|
-|Водитель|Меньше времени между поездками|
-|Пассажир|Более достоверное ожидаемое время поездки и потенциально меньше ожидание следующего назначенного автомобиля|
-|Dispatch system|Более точная информация о будущем времени освобождения водителя|
-
-Основная бизнес-проблема:
-
-> неточное прогнозирование продолжительности текущей поездки затрудняет планирование следующих назначений водителя.
-
-И основная бизнес-цель проекта:
-
-> **снизить время простоя автомобилей между поездками и повысить эффективность использования автопарка за счёт более точного прогнозирования длительности поездки.**
+| Бизнес | Повышение fleet utilization и потенциальное увеличение числа выполненных поездок |
+| Водитель | Снижение времени простоя между поездками |
+| Пассажир | Более точное ожидаемое время поездки и потенциальное снижение ожидания |
+| Dispatch system | Более точная оценка времени освобождения водителя |
 
 ---
 
-# 3. Decision
+## 3. Decision
 
-Модель **не принимает решение о назначении водителя**.
+ML-модель не принимает решение о назначении водителя напрямую.
 
-Она предоставляет информацию для другой системы:
+Prediction используется как входной сигнал для системы распределения заказов:
 
-`Trip Duration prediction`  
-→ `expected driver availability time`  
-→ `Dispatch / Matching`  
-→ `назначать ли водителя на следующий заказ`.
+```text
+Trip Duration Prediction
+        ↓
+Expected Driver Availability Time
+        ↓
+Dispatch / Matching Service
+        ↓
+Driver Assignment Decision
+```
 
-Например, текущая поездка началась в `18:10`, модель прогнозирует `27 минут`.
+Dispatch-система принимает решение с учётом дополнительных факторов:
 
-Тогда:
-
-`expected available ≈ 18:37`.
-
-Dispatch может учитывать этого водителя среди кандидатов на поездки, которые хорошо согласуются с этим временем освобождения.
-
-При этом настоящее dispatch-решение использует не только наш прогноз, но и другие факторы: положение машины, положение нового клиента, доступность других водителей, спрос и т. д.
+- доступность водителя;
+- текущее и ожидаемое положение автомобиля;
+- положение пассажира;
+- спрос;
+- доступность других водителей;
+- дополнительные бизнес-правила.
 
 ---
 
-# 4. Impact Simulation
-
-Ошибки имеют **асимметричные бизнес-последствия**.
+## 4. Impact Simulation
 
 ### Overprediction
 
-`prediction = 40 min`,  
-`actual = 30 min`.
+Если модель прогнозирует более длительную поездку, чем фактическая:
 
-Система считает водителя занятым дольше, чем он занят на самом деле.
+```text
+Predicted duration > Actual duration
+```
 
-Следствие:
+водитель может считаться занятым дольше фактического времени.
 
-`driver реально свободен → dispatch ещё считает его занятым → idle time ↑`.
+Потенциальные последствия:
+
+- увеличение idle time;
+- снижение fleet utilization;
+- потеря потенциальных заказов.
 
 ### Underprediction
 
-`prediction = 20 min`,  
-`actual = 30 min`.
+Если модель прогнозирует более короткую поездку, чем фактическая:
 
-Dispatch может слишком рано считать водителя свободным.
+```text
+Predicted duration < Actual duration
+```
 
-Следствие:
+dispatch-система может преждевременно считать водителя доступным.
 
-`назначили следующий заказ → водитель ещё занят → passenger waiting time ↑ → reassignment / cancellation risk ↑`.
+Потенциальные последствия:
 
-Поэтому одинаковые математические ошибки `±10 минут` могут иметь разную бизнес-стоимость.
+- увеличение passenger waiting time;
+- reassignment;
+- рост вероятности отмены заказа;
+- ухудшение пользовательского опыта.
 
-### Что можем симулировать
+### Simulation scope
 
-На TLC можно хорошо оценить:
+На исторических данных можно оценивать:
 
-`prediction vs actual trip duration`.
+- качество прогнозов;
+- частоту underprediction и overprediction;
+- величину ошибок;
+- распределение ошибок по сегментам.
 
-Но **полноценный эффект на dispatch и idle time TLC нам не позволяет восстановить**, потому что в публичном dataset нет полной истории состояния fleet, candidate drivers и всех решений matching system.
-
-Поэтому для проекта:
-
-**offline:** моделируем качество прогнозов и последствия under/overprediction;
-
-**production-like assumption:** реальный business impact проверялся бы через A/B experiment или dispatch simulator.
-
----
-
-# 5. Making Predictions
-
-Serving — **online / real-time inference**.
-
-Триггер:
-
-`поступил запрос поездки → вызывается Trip Duration Service`.
-
-То есть inference event-driven, а не «каждые N минут».
-
-Архитектурно MVP можно представить как:
-
-`Client / Order Service`  
-→ `Trip Duration API`  
-→ `model`  
-→ `predicted_duration`.
-
-### Нефункциональные требования
-
-`p95 latency ≤ 1 sec` можем взять как **проектное допущение**, а затем проверить load-тестом.
-
-Также нужны высокая availability и горизонтальное масштабирование.
-
-Если ML-service не отвечает, заказ не должен становиться невозможным. Нужен **fallback**, например простая статистическая оценка длительности для:
-
-`pickup_zone + dropoff_zone + hour`.
-
-Конкретный throughput пока TBD — его зададим позже перед нагрузочным тестированием.
-
-Serving предполагаем на CPU в Kubernetes; GPU для такого табличного регрессора не требуется.
+Полноценный business impact предполагается оценивать через dispatch simulation или A/B experiment.
 
 ---
 
-# 6. Data Collection
+## 5. Making Predictions
 
-Основной источник теперь — **NYC TLC High Volume For-Hire Vehicle Trip Records (HVFHV)**.
+Serving выполняется в режиме **online real-time inference**.
 
-Это лучше Yellow Taxi для нашей постановки, потому что здесь действительно присутствует:
+Trigger:
 
-`request_datetime` — момент запроса поездки,
+```text
+Trip Request → Trip Duration Service → Prediction
+```
 
-а также `pickup_datetime`, `dropoff_datetime`, `PULocationID`, `DOLocationID` и `trip_time`. [[Правительство Нью-Йорка](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)
+Prediction выполняется event-driven при создании запроса поездки.
 
-Основные datasets проекта:
+### Serving requirements
 
-|Dataset|Для чего|
+Проектные требования:
+
+- низкая latency;
+- высокая availability;
+- возможность горизонтального масштабирования;
+- отсутствие зависимости оформления заказа от доступности ML-сервиса;
+- fallback-механизм.
+
+Проектное значение latency SLO:
+
+```text
+p95 latency ≤ 1 second
+```
+
+Serving предполагается выполнять на CPU в Kubernetes.
+
+### Fallback
+
+При недоступности ML-модели может использоваться статистический baseline:
+
+```text
+median_trip_duration(
+    pickup_zone,
+    dropoff_zone,
+    time_segment
+)
+```
+
+---
+
+## 6. Data Collection
+
+### Main dataset
+
+Основной источник данных:
+
+**NYC TLC High Volume For-Hire Vehicle Trip Records (HVFHV)**
+
+Основные поля:
+
+- `request_datetime`;
+- `pickup_datetime`;
+- `dropoff_datetime`;
+- `PULocationID`;
+- `DOLocationID`;
+- `trip_time`;
+- дополнительные характеристики поездки.
+
+### Additional datasets
+
+#### Taxi Zone Lookup Table
+
+Используется для получения информации о Taxi Zones:
+
+- `LocationID`;
+- zone name;
+- borough.
+
+#### Taxi Zone Shapefile
+
+Используется для получения геометрии Taxi Zones и построения географических признаков.
+
+### Storage
+
+Данные хранятся в S3-compatible object storage.
+
+```text
+TLC Source
+    ↓
+Data Ingestion
+    ↓
+S3 / raw
+    ↓
+Validation & Preprocessing
+    ↓
+S3 / processed
+    ↓
+Training
+```
+
+Данные загружаются инкрементально по временным партициям.
+
+---
+
+## 7. Features
+
+### Location Features
+
+| Feature | Описание |
 |---|---|
-|**HVFHV Trip Records**|Основные обучающие примеры|
-|**Taxi Zone Lookup Table**|LocationID → название зоны / borough|
-|**Taxi Zone Shapefile**|Геометрия Taxi Zones; потребуется для географических признаков|
+| `PULocationID` | Зона предполагаемой посадки пассажира |
+| `DOLocationID` | Зона назначения |
+| `route_id` | Категориальный признак пары `pickup_zone → dropoff_zone` |
+| `pickup_borough` | Borough зоны посадки |
+| `dropoff_borough` | Borough зоны назначения |
+| `pickup_centroid_lat` | Широта центра pickup-зоны |
+| `pickup_centroid_lon` | Долгота центра pickup-зоны |
+| `dropoff_centroid_lat` | Широта центра destination-зоны |
+| `dropoff_centroid_lon` | Долгота центра destination-зоны |
+| `centroid_distance` | Географическое расстояние между центрами pickup и dropoff zones |
 
-TLC публикует trip records помесячно в Parquet и указывает, что публикация обычно происходит примерно с двухмесячной задержкой. На той же странице доступны Taxi Zone lookup и shapefile. [[Правительство Нью-Йорка](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page?source=post_page-----a0a512bd00e2---------------------------------------&utm_source=chatgpt.com)](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page?source=post_page-----a0a512bd00e2---------------------------------------&utm_source=chatgpt.com)
+### Time Features
 
-Пайплайн данных для проекта:
-
-`TLC source → ingestion → S3/raw → validation/preprocessing → S3/processed → training`.
-
-База данных для исходного training dataset нам действительно не обязательна. Здесь workload аналитический: крупные неизменяемые Parquet-файлы читаются пакетно.
-
-При очередном запуске ingestion pipeline не нужно скачивать всю историю заново — можно обнаруживать новые месячные партиции и догружать их в S3.
-
----
-
-# 7. Features
-
-Вот здесь я бы уже зафиксировал **первоначальный feature contract**.
-
-HVFHV действительно содержит `request_datetime`, PU/DO Taxi Zones и request-related flags. TLC определяет `PULocationID` и `DOLocationID` как Taxi Zones начала и конца поездки. [[Правительство Нью-Йорка](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)
-
-|Feature|Описание|
+| Feature | Описание |
 |---|---|
-|`PULocationID`|Зона, из которой пассажир собирается ехать|
-|`DOLocationID`|Зона назначения|
-|`route_id = PU_DO`|Категориальное представление конкретной пары origin → destination|
-|`request_hour`|Час суток, когда запрошена поездка|
-|`day_of_week`|День недели|
-|`is_weekend`|Рабочий день / выходной|
-|`month`|Месяц|
-|`season`|Сезон|
-|`is_rush_hour`|Признак условного часа пик|
-|`pickup_borough`|Borough зоны подачи; получается через Taxi Zone metadata|
-|`dropoff_borough`|Borough destination|
-|`centroid_distance`|Географическое расстояние между центрами pickup и destination zones|
-|`historical_route_duration`|Типичная длительность предыдущих поездок для данного PU→DO route|
-|`historical_route_duration_by_hour`|Типичная историческая длительность данного маршрута в похожее время суток|
-|`hvfhs_license_num`|Провайдер HVFHV как categorical feature; полезность надо проверить|
-|`shared_request_flag`|Запросил ли клиент shared/pooled ride|
-|`wav_request_flag`|Запросил ли пассажир wheelchair-accessible vehicle|
+| `request_hour` | Час запроса поездки |
+| `day_of_week` | День недели |
+| `is_weekend` | Признак выходного дня |
+| `month` | Месяц |
+| `season` | Сезон |
+| `is_rush_hour` | Признак часа пик |
 
-TLC указывает, что Taxi Zone IDs можно соединить с таблицей/геометрией зон; сами зоны приблизительно соответствуют районам NYC. [[Правительство Нью-Йорка](https://www.nyc.gov/assets/tlc/downloads/pdf/trip_record_user_guide.pdf)](https://www.nyc.gov/assets/tlc/downloads/pdf/trip_record_user_guide.pdf)
+### Historical Aggregation Features
 
-Погода, traffic и рассчитанная routing distance тоже могут стать хорошими признаками, но **это уже внешние источники**, а не TLC. Я бы оставил их для V2, чтобы MVP сначала заработал end-to-end.
+| Feature | Описание |
+|---|---|
+| `historical_route_duration` | Историческая типичная длительность поездок для пары зон |
+| `historical_route_duration_by_hour` | Типичная длительность маршрута в соответствующий час |
+| `historical_route_duration_by_weekday` | Типичная длительность маршрута для соответствующего дня недели |
 
-### Признаки, которые использовать нельзя
+### Request Features
 
-Есть важный набор leakage features.
+| Feature | Описание |
+|---|---|
+| `hvfhs_license_num` | Идентификатор HVFHV-провайдера |
+| `shared_request_flag` | Признак запроса shared ride |
+| `wav_request_flag` | Признак запроса wheelchair-accessible vehicle |
 
-`pickup_datetime` мы узнаем только позже `request_datetime`.
+### Potential External Features
 
-`dropoff_datetime`, `trip_time`, фактический `trip_miles`, fares, tips, driver pay и т. д. появляются во время или после поездки. `trip_time` используется как target, но не как input. TLC явно определяет `trip_miles` как фактические мили пассажирской поездки. [[Правительство Нью-Йорка](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf)
+В дальнейших версиях проекта могут быть добавлены:
+
+- weather;
+- traffic;
+- estimated road distance;
+- routing ETA;
+- event-related features.
+
+### Leakage Features
+
+Не используются как input:
+
+- `pickup_datetime`;
+- `dropoff_datetime`;
+- `trip_time`;
+- фактический `trip_miles`;
+- fare;
+- tips;
+- tolls;
+- driver pay;
+- другие признаки, возникающие во время или после поездки.
 
 ---
 
-# 8. Building Models
+## 8. Building Models
 
-Для MVP в production нужна **одна активная модель**.
+Для MVP используется одна активная production model.
 
-При этом в MLflow Model Registry могут одновременно существовать:
+Model Registry может содержать:
 
-`production/champion`  
-и  
-`candidate/challenger`.
+- `champion`;
+- `challenger`;
+- исторические версии моделей.
 
-То есть «одна serving model» не означает «только один model artifact во всей системе».
+Training pipeline:
 
-Обучение:
+```text
+S3 Processed Data
+        ↓
+Feature Engineering
+        ↓
+Model Training
+        ↓
+Validation
+        ↓
+MLflow Tracking
+        ↓
+Model Registry
+```
 
-`S3 processed data → feature pipeline → training → validation → MLflow → model registry`.
+### Retraining
 
-### Когда переобучать
+Основной trigger:
 
-Здесь теперь есть важная поправка.
+```text
+scheduled retraining
+```
 
-Для публичного TLC source логичнее **monthly retraining**, потому что сам TLC публикует новую пачку trip data помесячно и примерно с двухмесячным лагом. [[Правительство Нью-Йорка](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page?source=post_page-----a0a512bd00e2---------------------------------------&utm_source=chatgpt.com)](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page?source=post_page-----a0a512bd00e2---------------------------------------&utm_source=chatgpt.com)
+Базовый вариант:
 
-Для учебной реализации мы также можем симулировать более частые retraining runs на исторических временных партициях.
+```text
+monthly retraining
+```
 
 Дополнительные triggers:
 
-`performance degradation → retraining candidate`
-
-и
-
-`significant data drift → investigation / possible retraining`.
-
-Причём:
-
-**data drift ≠ deterioration of model quality**.
-
-Drift означает изменение распределения данных; performance degradation означает ухудшение качества prediction.
+- performance degradation;
+- significant feature drift;
+- изменение распределения данных;
+- появление новой временной партиции данных.
 
 ### Compute
 
-Serving:
+Training выполняется отдельной CPU job.
 
-`Kubernetes Deployment → CPU pods → HPA`.
+Возможный вариант:
 
-Training:
+```text
+Kubernetes Job
+```
 
-`Kubernetes Job` или отдельная orchestrated training job с CPU и большим memory request.
+Serving выполняется через:
 
-То есть training и serving не обязаны использовать одинаковые Kubernetes resources.
+```text
+Kubernetes Deployment
+```
 
----
-
-# 9. Deployment Criteria
-
-Реальных бизнес-порогов у нас нет, поэтому они должны быть явно обозначены как **project assumptions**.
-
-Основная offline-метрика:
-
-**MAE**.
-
-Дополнительные guardrails:
-
-|Что контролируем|Метрика|
-|---|---|
-|Среднюю абсолютную ошибку|MAE|
-|Большие ошибки|RMSE|
-|Хвост распределения|p95 absolute error|
-|Склонность систематически завышать/занижать|Mean signed error / bias|
-|Как часто недооцениваем|Underprediction rate|
-|Насколько сильно недооцениваем|Mean underprediction error|
-
-Новая модель должна быть лучше baseline по основной метрике, но не должна неприемлемо ухудшать guardrails.
-
-То есть:
-
-`MAE ↓ 8%`
-
-само по себе ещё не гарантирует deployment.
-
-Если при этом underprediction стало значительно больше, мы дополнительно смотрим **среднюю величину underprediction и бизнес-цену этой ошибки**.
+с горизонтальным масштабированием.
 
 ---
 
-# 10. Monitoring
+## 9. Deployment Criteria
 
-Здесь я бы уже зафиксировал пять уровней мониторинга.
+### Primary ML Metric
 
-|Уровень|Что мониторим|
+```text
+MAE
+```
+
+### Additional Metrics
+
+| Metric | Назначение |
 |---|---|
-|**Business**|Idle time между поездками, fleet utilization, completed trips / active driver-hour|
-|**Product**|Passenger waiting time, cancellation rate, reassignment rate, жалобы на задержки|
-|**Model**|MAE, RMSE, bias, p95 absolute error, underprediction rate/magnitude|
-|**Data**|Schema, nulls, invalid values, distributions, feature drift, новые/редкие Taxi Zones|
-|**System**|Latency p50/p95/p99, RPS, error rate, availability, CPU, memory, pod count/restarts|
+| `RMSE` | Контроль крупных ошибок |
+| `p95 absolute error` | Контроль хвостовых ошибок |
+| `mean signed error / bias` | Контроль систематического завышения или занижения |
+| `underprediction rate` | Частота недооценки длительности |
+| `mean underprediction error` | Средний размер недооценки |
 
-`Количество заказов` само по себе лучше не использовать как главную business metric: оно сильно зависит от общего спроса. Более полезна нормализация вроде:
+Новая модель должна:
 
-`completed trips / active driver-hour`.
+- превосходить baseline по основной ML-метрике;
+- не ухудшать guardrail metrics сверх допустимого уровня;
+- успешно проходить автоматическую validation stage;
+- соответствовать serving requirements.
 
-Kafka в текущий MVP я бы **не включал обязательным компонентом**. Для synchronous inference она не нужна.
+Конкретные threshold-значения являются проектными параметрами и определяются после построения baseline.
 
-Если позже Kafka появится для event collection, feature processing или monitoring, тогда добавим:
+---
 
-`consumer lag`, throughput, failed messages и т. д.
+## 10. Monitoring
+
+Мониторинг делится на несколько уровней.
+
+### Business Metrics
+
+- idle time между поездками;
+- fleet utilization;
+- completed trips per active driver-hour.
+
+### Product Metrics
+
+- passenger waiting time;
+- cancellation rate;
+- reassignment rate;
+- количество жалоб, связанных с задержками.
+
+### Model Metrics
+
+- MAE;
+- RMSE;
+- p95 absolute error;
+- bias;
+- underprediction rate;
+- mean underprediction error;
+- качество по временным и географическим сегментам.
+
+### Data Metrics
+
+- schema validation;
+- missing values;
+- invalid values;
+- feature distributions;
+- data drift;
+- появление новых или редких Taxi Zones.
+
+### System Metrics
+
+- request rate;
+- inference latency p50/p95/p99;
+- error rate;
+- availability;
+- CPU utilization;
+- memory utilization;
+- pod count;
+- pod restarts.
+
+При использовании Kafka дополнительно:
+
+- consumer lag;
+- message throughput;
+- failed messages;
+- processing delay.
+
+---
+
+## 11. Project Scope
+
+### MVP
+
+- автоматическая загрузка данных;
+- хранение raw и processed данных в S3;
+- preprocessing pipeline;
+- feature engineering;
+- training pipeline;
+- MLflow tracking;
+- Model Registry;
+- automated model validation;
+- Docker image;
+- Kubernetes deployment;
+- horizontal scaling;
+- online inference API;
+- monitoring;
+- scheduled retraining;
+- automatic deployment лучшей модели.
+
+### Possible Extensions
+
+- traffic data;
+- weather data;
+- routing service;
+- estimated road distance;
+- quantile regression;
+- asymmetric loss;
+- drift-triggered retraining;
+- champion/challenger deployment;
+- dispatch simulation;
+- A/B testing.
