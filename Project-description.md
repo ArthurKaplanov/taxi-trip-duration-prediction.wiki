@@ -42,4 +42,6 @@
 ### Mission canvas: 
 См. страницу [wiki Mission canvas](https://github.com/ArthurKaplanov/taxi-trip-duration-prediction/wiki/Mission-canvas)
 
+### System design: 
+См. страницу [wiki System design](https://github.com/ArthurKaplanov/taxi-trip-duration-prediction/wiki/System-design)
 
