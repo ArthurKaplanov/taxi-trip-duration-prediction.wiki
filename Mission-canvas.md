@@ -240,6 +240,7 @@ Training
 | `dropoff_centroid_lat` | Широта центра destination-зоны |
 | `dropoff_centroid_lon` | Долгота центра destination-зоны |
 | `centroid_distance` | Географическое расстояние между центрами pickup и dropoff zones |
+| `same_zone` | Категориальный признак указывающий что `pickup_zone` и `dropoff_zone` равны |
 
 ### Time Features
 
